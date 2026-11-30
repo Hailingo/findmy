@@ -1,0 +1,66 @@
+import { findOrCreateCategory } from '@/features/categories/server/categories-service';
+import { getDb } from '@/shared/db/data-source';
+import { Transaction } from '@/shared/db/entities/Transaction';
+import type {
+  TransactionDto,
+  TransactionsPage,
+} from '@/shared/types/transaction';
+import { PAGE_SIZE, type CreateTransactionInput } from '../schemas';
+
+const toDto = (t: Transaction): TransactionDto => ({
+  id: t.id,
+  type: t.type,
+  name: t.name,
+  amount: Number(t.amount),
+  date: t.date,
+  category: t.category?.name ?? null,
+});
+
+// Keyset pagination over (date DESC, id DESC); cursor is "<date>|<id>".
+export async function listTransactions(
+  userId: string,
+  cursor: string | null,
+): Promise<TransactionsPage> {
+  const db = await getDb();
+  const qb = db
+    .getRepository(Transaction)
+    .createQueryBuilder('t')
+    .leftJoinAndSelect('t.category', 'c')
+    .where('t.userId = :userId', { userId })
+    .orderBy('t.date', 'DESC')
+    .addOrderBy('t.id', 'DESC')
+    .take(PAGE_SIZE + 1);
+
+  if (cursor) {
+    const [date, id] = cursor.split('|');
+    qb.andWhere('(t.date, t.id) < (:date, :id)', { date, id });
+  }
+
+  const rows = await qb.getMany();
+  const items = rows.slice(0, PAGE_SIZE);
+  const last = items.at(-1);
+  return {
+    items: items.map(toDto),
+    nextCursor:
+      rows.length > PAGE_SIZE && last ? `${last.date}|${last.id}` : null,
+  };
+}
+
+export async function createTransaction(
+  userId: string,
+  input: CreateTransactionInput,
+): Promise<TransactionDto> {
+  const category = input.category
+    ? await findOrCreateCategory(userId, input.category)
+    : null;
+  const db = await getDb();
+  const saved = await db.getRepository(Transaction).save({
+    userId,
+    categoryId: category?.id ?? null,
+    type: input.type,
+    name: input.name,
+    amount: input.amount.toFixed(2),
+    date: input.date,
+  });
+  return toDto({ ...saved, category });
+}

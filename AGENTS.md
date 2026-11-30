@@ -9,7 +9,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 ## Commands
 
-Package manager is **pnpm**; Node is pinned to **24.12.0** (`devEngines` in `package.json`; pnpm downloads it automatically, so `pnpm run` uses it regardless of the shell Node. `.nvmrc`/`.node-version` are for editors and nvm). No test runner is set up yet.
+Package manager is **pnpm**; Node is pinned to **24.12.0** (`devEngines` in `package.json`; pnpm downloads it automatically, so `pnpm run` uses it regardless of the shell Node. `.nvmrc`/`.node-version` are for editors and nvm). Tests use **Vitest** (`pnpm test`; single file: `pnpm exec vitest run path/to/file.test.ts`). Tests are colocated as `*.test.ts` and mock the database, so they need no Postgres.
 
 ```bash
 docker compose up -d     # local-only Postgres (see docker-compose.yml); copy .env.example -> .env first
@@ -39,7 +39,10 @@ This is enforced by `no-restricted-imports` rules in `eslint.config.mjs`, so vio
 
 - **Database:** TypeORM with Postgres via `DATABASE_URL`. `getDb()` in `shared/db/data-source.ts` lazily initializes a `DataSource` cached on `globalThis` (avoids duplicate connections on dev hot reload). `synchronize` is on outside production. Entities must be registered in the `entities` array there. Decorators require `experimentalDecorators`/`emitDecoratorMetadata` in `tsconfig.json`, and `typeorm`/`pg`/`speakeasy` are listed in `serverExternalPackages` in `next.config.ts`.
 - **`cacheComponents` is enabled** in `next.config.ts`, so route segment config like `export const runtime` is not allowed in route handlers.
-- **2FA flow:** `app/api/2fa/route.ts` (speakeasy + qrcode; GET creates secret/QR, POST verifies) is consumed by `features/two-factor` using TanStack Query (fetching) and TanStack Form + zod (validation).
+- **What the app is:** a single-page personal finance manager. Left: add form plus a lazily loaded (50 per page, keyset cursor `date|id`) list of incomes/expenses. Right: stats (filter by year/month/category) and the category list. Each `features/*` folder keeps its own `schemas.ts` (zod, shared by form and API), `server/` (service code used only by route handlers), `components/` and `hooks/`.
+- **Auth:** email + password + mandatory TOTP. Sign-up creates an unconfirmed user and returns a QR; the first successful sign-in with a valid code confirms 2FA (`features/auth/server/auth-service.ts`). Three failed sign-ins (wrong password or code) lock the account for 24 hours. Sessions are rows in `sessions` (SHA-256 of an httpOnly cookie token), handled in `shared/auth/session.ts`; route handlers call `requireUser()` and are wrapped with `handle()` from `shared/utils/api.ts`, which maps auth/zod errors to 401/400.
+- **Categories are per user and optional on a transaction.** Deleting a category sets `transactions.categoryId` to null (`ON DELETE SET NULL`); stats show those as "Uncategorized".
+- **Local dev without `.env`:** `.env` is write-protected for agents, so `.claude/launch.json` passes `DATABASE_URL` for the preview server.
 - **Styling:** Tailwind 4; use `cn()` from `shared/utils/cn` (clsx + tailwind-merge) for conditional classes. Prettier uses single quotes, 2-space indent, and sorts Tailwind classes via plugin.
 - **Commits:** Conventional Commits, enforced by commitlint via a Husky `commit-msg` hook (`commitlint.config.mjs`). Husky installs itself on `pnpm install` (`prepare` script).
 - **Pre-commit:** a Husky `pre-commit` hook runs lint-staged (`lint-staged.config.mjs`): `prettier --check` and `eslint --max-warnings=0` on staged files. It only checks, so fix with `pnpm format` / `pnpm lint --fix` and re-stage.
