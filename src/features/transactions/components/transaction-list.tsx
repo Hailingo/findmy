@@ -1,16 +1,17 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { cn } from '@/shared/utils/cn';
-import { formatMoney } from '@/shared/utils/format';
 import { useTransactions } from '../hooks/use-transactions';
+import { TransactionRow } from './transaction-row';
 
 export function TransactionList() {
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isPending } =
     useTransactions();
+  const container = useRef<HTMLDivElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
 
-  // Lazy loading: fetch the next page of 50 when the sentinel scrolls into view.
+  // Lazy loading: fetch the next page of 50 when the sentinel scrolls into
+  // view inside the list's own scroll container (not the browser window).
   useEffect(() => {
     const el = sentinel.current;
     if (!el || !hasNextPage) return;
@@ -18,7 +19,7 @@ export function TransactionList() {
       ([entry]) => {
         if (entry.isIntersecting && !isFetchingNextPage) fetchNextPage();
       },
-      { rootMargin: '200px' },
+      { root: container.current, rootMargin: '200px' },
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -32,34 +33,25 @@ export function TransactionList() {
   }
 
   return (
-    <div className="flex flex-col">
+    // Fills the space left by its parent and scrolls on its own; on small
+    // screens, where the page scrolls instead, it gets a capped height.
+    <div
+      ref={container}
+      className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-neutral-200 px-4 max-lg:max-h-[60vh]"
+    >
       <table className="w-full text-sm">
-        <thead className="text-left text-neutral-500">
+        <thead className="sticky top-0 bg-white text-left text-neutral-500">
           <tr>
             <th className="py-2 font-medium">Date</th>
             <th className="font-medium">Category</th>
             <th className="font-medium">Name</th>
             <th className="text-right font-medium">Amount</th>
+            <th aria-label="Actions" />
           </tr>
         </thead>
         <tbody>
           {items.map((t) => (
-            <tr key={t.id} className="border-t border-neutral-100">
-              <td className="py-2 whitespace-nowrap">{t.date}</td>
-              <td className={cn(!t.category && 'text-neutral-400')}>
-                {t.category ?? 'Uncategorized'}
-              </td>
-              <td>{t.name}</td>
-              <td
-                className={cn(
-                  'text-right whitespace-nowrap',
-                  t.type === 'income' ? 'text-green-700' : 'text-red-700',
-                )}
-              >
-                {t.type === 'income' ? '+' : '−'}
-                {formatMoney(t.amount)}
-              </td>
-            </tr>
+            <TransactionRow key={t.id} transaction={t} />
           ))}
         </tbody>
       </table>

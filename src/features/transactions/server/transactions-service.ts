@@ -1,6 +1,6 @@
 import { findOrCreateCategory } from '@/features/categories/server/categories-service';
 import { getDb } from '@/shared/db/data-source';
-import { Transaction } from '@/shared/db/entities/Transaction';
+import type { Transaction } from '@/shared/db/entities/Transaction';
 import type {
   TransactionDto,
   TransactionsPage,
@@ -23,7 +23,7 @@ export async function listTransactions(
 ): Promise<TransactionsPage> {
   const db = await getDb();
   const qb = db
-    .getRepository(Transaction)
+    .getRepository<Transaction>('Transaction')
     .createQueryBuilder('t')
     .leftJoinAndSelect('t.category', 'c')
     .where('t.userId = :userId', { userId })
@@ -54,7 +54,7 @@ export async function createTransaction(
     ? await findOrCreateCategory(userId, input.category)
     : null;
   const db = await getDb();
-  const saved = await db.getRepository(Transaction).save({
+  const saved = await db.getRepository<Transaction>('Transaction').save({
     userId,
     categoryId: category?.id ?? null,
     type: input.type,
@@ -63,4 +63,13 @@ export async function createTransaction(
     date: input.date,
   });
   return toDto({ ...saved, category });
+}
+
+/** Deletes one of the user's own transactions; false if it does not exist. */
+export async function deleteTransaction(userId: string, id: string) {
+  const db = await getDb();
+  const result = await db
+    .getRepository<Transaction>('Transaction')
+    .delete({ id, userId });
+  return (result.affected ?? 0) > 0;
 }

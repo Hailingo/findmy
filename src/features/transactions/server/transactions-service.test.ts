@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   save: vi.fn(),
+  remove: vi.fn(),
   getMany: vi.fn(),
   andWhere: vi.fn(),
   findOrCreateCategory: vi.fn(),
@@ -31,13 +32,21 @@ vi.mock('@/shared/db/data-source', () => {
 
   return {
     getDb: async () => ({
-      getRepository: () => ({ save: mocks.save, createQueryBuilder: () => qb }),
+      getRepository: () => ({
+        save: mocks.save,
+        delete: mocks.remove,
+        createQueryBuilder: () => qb,
+      }),
     }),
   };
 });
 
 import { PAGE_SIZE } from '../schemas';
-import { createTransaction, listTransactions } from './transactions-service';
+import {
+  createTransaction,
+  deleteTransaction,
+  listTransactions,
+} from './transactions-service';
 
 const row = (
   i: number,
@@ -130,4 +139,19 @@ describe('createTransaction', () => {
       expect(dto.category).toBeNull();
     },
   );
+});
+
+describe('deleteTransaction', () => {
+  it("only deletes the caller's own transaction", async () => {
+    mocks.remove.mockResolvedValue({ affected: 1 });
+
+    expect(await deleteTransaction('u1', 't1')).toBe(true);
+    expect(mocks.remove).toHaveBeenCalledWith({ id: 't1', userId: 'u1' });
+  });
+
+  it('reports false when nothing matched, e.g. another user’s row', async () => {
+    mocks.remove.mockResolvedValue({ affected: 0 });
+
+    expect(await deleteTransaction('u1', 'someone-elses')).toBe(false);
+  });
 });

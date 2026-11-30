@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { getDb } from '@/shared/db/data-source';
-import { Session } from '@/shared/db/entities/Session';
-import { User } from '@/shared/db/entities/User';
+import type { Session } from '@/shared/db/entities/Session';
+import type { User } from '@/shared/db/entities/User';
 
 const COOKIE_NAME = 'session';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -15,7 +15,7 @@ export async function createSession(userId: string) {
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
   const db = await getDb();
   await db
-    .getRepository(Session)
+    .getRepository<Session>('Session')
     .insert({ id: hash(token), userId, expiresAt });
 
   (await cookies()).set(COOKIE_NAME, token, {
@@ -32,7 +32,7 @@ export async function destroySession() {
   const token = store.get(COOKIE_NAME)?.value;
   if (token) {
     const db = await getDb();
-    await db.getRepository(Session).delete({ id: hash(token) });
+    await db.getRepository<Session>('Session').delete({ id: hash(token) });
   }
   store.delete(COOKIE_NAME);
 }
@@ -43,11 +43,11 @@ export async function getCurrentUser(): Promise<User | null> {
 
   const db = await getDb();
   const session = await db
-    .getRepository(Session)
+    .getRepository<Session>('Session')
     .findOneBy({ id: hash(token) });
   if (!session || session.expiresAt < new Date()) return null;
 
-  return db.getRepository(User).findOneBy({ id: session.userId });
+  return db.getRepository<User>('User').findOneBy({ id: session.userId });
 }
 
 export async function requireUser(): Promise<User> {

@@ -41,3 +41,6 @@ yarn-error.log*
 # Next.js
 next-env.d.ts
 *.tsbuildinfo
+
+# Local test account notes
+.test-account.local

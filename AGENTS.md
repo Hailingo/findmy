@@ -1,8 +1,11 @@
 <!-- BEGIN:nextjs-agent-rules -->
 
-# This is NOT the Next.js you know
+## This is NOT the Next.js you know
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
 <!-- END:nextjs-agent-rules -->
 
 # Project guide
@@ -37,12 +40,13 @@ This is enforced by `no-restricted-imports` rules in `eslint.config.mjs`, so vio
 
 ### Things that span files
 
-- **Database:** TypeORM with Postgres via `DATABASE_URL`. `getDb()` in `shared/db/data-source.ts` lazily initializes a `DataSource` cached on `globalThis` (avoids duplicate connections on dev hot reload). `synchronize` is on outside production. Entities must be registered in the `entities` array there. Decorators require `experimentalDecorators`/`emitDecoratorMetadata` in `tsconfig.json`, and `typeorm`/`pg`/`speakeasy` are listed in `serverExternalPackages` in `next.config.ts`.
+- **Database:** TypeORM with Postgres via `DATABASE_URL`. `getDb()` in `shared/db/data-source.ts` initializes a `DataSource` cached on `globalThis` (avoids duplicate connections on dev hot reload); `src/instrumentation.ts` calls it once at server start so `[db] connected` / `[db] not connected` is logged immediately (Next reads that file only at startup, so restart `pnpm dev` after changing it). **Look entities up by name, never by class** (`getRepository<User>('User')`, with `import type` for the class): the instrumentation hook and route handlers are bundled separately, each with its own entity classes, and a class from the other bundle fails with `EntityMetadataNotFoundError`. `synchronize` is on outside production. Entities must be registered in the `entities` array there. Decorators require `experimentalDecorators`/`emitDecoratorMetadata` in `tsconfig.json`, and `typeorm`/`pg`/`speakeasy` are listed in `serverExternalPackages` in `next.config.ts`.
 - **`cacheComponents` is enabled** in `next.config.ts`, so route segment config like `export const runtime` is not allowed in route handlers.
 - **What the app is:** a single-page personal finance manager. Left: add form plus a lazily loaded (50 per page, keyset cursor `date|id`) list of incomes/expenses. Right: stats (filter by year/month/category) and the category list. Each `features/*` folder keeps its own `schemas.ts` (zod, shared by form and API), `server/` (service code used only by route handlers), `components/` and `hooks/`.
 - **Auth:** email + password + mandatory TOTP. Sign-up creates an unconfirmed user and returns a QR; the first successful sign-in with a valid code confirms 2FA (`features/auth/server/auth-service.ts`). Three failed sign-ins (wrong password or code) lock the account for 24 hours. Sessions are rows in `sessions` (SHA-256 of an httpOnly cookie token), handled in `shared/auth/session.ts`; route handlers call `requireUser()` and are wrapped with `handle()` from `shared/utils/api.ts`, which maps auth/zod errors to 401/400.
 - **Categories are per user and optional on a transaction.** Deleting a category sets `transactions.categoryId` to null (`ON DELETE SET NULL`); stats show those as "Uncategorized".
-- **Local dev without `.env`:** `.env` is write-protected for agents, so `.claude/launch.json` passes `DATABASE_URL` for the preview server.
+- **Transactions** can be added and deleted (not edited). `DELETE /api/transactions/[id]` only matches rows owned by the signed-in user, so another user's id returns 404.
+- **Local env:** `.env` (git-ignored, copy of `.env.example`) holds `DATABASE_URL`; agents cannot write it, and a missing value makes `getDb()` log `[db] not connected` and throw.
 - **Styling:** Tailwind 4; use `cn()` from `shared/utils/cn` (clsx + tailwind-merge) for conditional classes. Prettier uses single quotes, 2-space indent, and sorts Tailwind classes via plugin.
 - **Commits:** Conventional Commits, enforced by commitlint via a Husky `commit-msg` hook (`commitlint.config.mjs`). Husky installs itself on `pnpm install` (`prepare` script).
 - **Pre-commit:** a Husky `pre-commit` hook runs lint-staged (`lint-staged.config.mjs`): `prettier --check` and `eslint --max-warnings=0` on staged files. It only checks, so fix with `pnpm format` / `pnpm lint --fix` and re-stage.

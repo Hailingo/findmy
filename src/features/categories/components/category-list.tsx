@@ -3,6 +3,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/shared/utils/fetcher';
 import { CATEGORIES_KEY, useCategories } from '../hooks/use-categories';
+import { CategoryForm } from './category-form';
 
 export function CategoryList() {
   const queryClient = useQueryClient();
@@ -23,9 +24,10 @@ export function CategoryList() {
   return (
     <section className="flex flex-col gap-2">
       <h2 className="font-semibold">Categories</h2>
+      <CategoryForm />
       {data.length === 0 ? (
         <p className="text-sm text-neutral-500">
-          Categories appear as you add transactions.
+          No categories yet. Add one above or while adding a transaction.
         </p>
       ) : (
         <ul className="flex flex-wrap gap-2">
