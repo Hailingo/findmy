@@ -8,7 +8,12 @@ import { User } from './entities/User';
 
 // NOTE: look entities up by table name (`getRepository<User>(TABLES.users)`),
 // never by class or class name; see `tables.ts` for why.
-const globalForDb = globalThis as unknown as { dataSource?: DataSource };
+const globalForDb = globalThis as unknown as {
+  dataSource?: DataSource;
+  dbReady?: Promise<DataSource>;
+};
+
+const isProduction = process.env.NODE_ENV === 'production';
 
 export const dataSource =
   globalForDb.dataSource ??
@@ -16,7 +21,11 @@ export const dataSource =
     type: 'postgres',
     url: process.env.DATABASE_URL,
     entities: [User, Session, Category, Transaction, Budget],
-    synchronize: process.env.NODE_ENV !== 'production',
+    synchronize: !isProduction,
+    // Hosted databases cap connections per user (a few on small plans). Each
+    // serverless instance keeps its own pool, so keep it tiny in production;
+    // raise it with DB_POOL_MAX if the plan allows.
+    extra: { max: Number(process.env.DB_POOL_MAX) || (isProduction ? 1 : 10) },
   });
 
 globalForDb.dataSource = dataSource;
@@ -28,14 +37,21 @@ export async function getDb() {
     console.error(`[db] not connected: ${message}`);
     throw new Error(message);
   }
-  if (!dataSource.isInitialized) {
-    try {
-      await dataSource.initialize();
+  if (dataSource.isInitialized) return dataSource;
+
+  // Parallel requests (the page fires several at once) must share a single
+  // connection attempt; otherwise each one opens its own pool and the
+  // database runs out of connections.
+  globalForDb.dbReady ??= dataSource
+    .initialize()
+    .then(() => {
       console.log('[db] connected');
-    } catch (error) {
-      console.error('[db] not connected:', (error as Error).message);
+      return dataSource;
+    })
+    .catch((error: Error) => {
+      globalForDb.dbReady = undefined; // let the next request retry
+      console.error('[db] not connected:', error.message);
       throw error;
-    }
-  }
-  return dataSource;
+    });
+  return globalForDb.dbReady;
 }
