@@ -14,8 +14,15 @@ vi.mock('typeorm', async (importOriginal) => {
       fake.options = options;
     }
     async initialize() {
-      await fake.initialize();
+      // Like TypeORM: the flag flips before the setup work has finished, and
+      // is reset again (via destroy()) if that work fails.
       this.isInitialized = true;
+      try {
+        await fake.initialize();
+      } catch (error) {
+        this.isInitialized = false;
+        throw error;
+      }
       return this;
     }
   }
@@ -56,6 +63,27 @@ describe('getDb', () => {
 
     expect(fake.initialize).toHaveBeenCalledTimes(1);
     expect(new Set(results).size).toBe(1);
+  });
+
+  it('waits for setup to finish even though TypeORM flags it initialized early', async () => {
+    let finishSetup!: () => void;
+    fake.initialize.mockImplementation(
+      () => new Promise<void>((resolve) => (finishSetup = resolve)),
+    );
+    const { getDb } = await loadModule();
+
+    const first = getDb();
+    let secondResolved = false;
+    const second = getDb().then(() => (secondResolved = true));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    // Setup is still running, so nobody may be handed the connection yet.
+    expect(secondResolved).toBe(false);
+
+    finishSetup();
+    await Promise.all([first, second]);
+    expect(secondResolved).toBe(true);
+    expect(fake.initialize).toHaveBeenCalledTimes(1);
   });
 
   it('does not reconnect once connected', async () => {

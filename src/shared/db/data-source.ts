@@ -37,21 +37,23 @@ export async function getDb() {
     console.error(`[db] not connected: ${message}`);
     throw new Error(message);
   }
-  if (dataSource.isInitialized) return dataSource;
-
-  // Parallel requests (the page fires several at once) must share a single
-  // connection attempt; otherwise each one opens its own pool and the
-  // database runs out of connections.
-  globalForDb.dbReady ??= dataSource
-    .initialize()
-    .then(() => {
-      console.log('[db] connected');
-      return dataSource;
-    })
-    .catch((error: Error) => {
-      globalForDb.dbReady = undefined; // let the next request retry
-      console.error('[db] not connected:', error.message);
-      throw error;
-    });
+  // Everyone waits for the same attempt (parallel requests, such as the page
+  // firing several at once, must not each open their own pool). The
+  // `isInitialized` flag alone is not "ready": TypeORM sets it before the
+  // entity metadata is built, so an early return could hand out a half-ready
+  // connection.
+  globalForDb.dbReady ??= dataSource.isInitialized
+    ? Promise.resolve(dataSource)
+    : dataSource
+        .initialize()
+        .then(() => {
+          console.log('[db] connected');
+          return dataSource;
+        })
+        .catch((error: Error) => {
+          globalForDb.dbReady = undefined; // let the next request retry
+          console.error('[db] not connected:', error.message);
+          throw error;
+        });
   return globalForDb.dbReady;
 }
