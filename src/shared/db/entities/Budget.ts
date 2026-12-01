@@ -9,9 +9,10 @@ import {
 } from 'typeorm';
 import type { BudgetPriority } from '@/shared/types/budget';
 import { Category } from './Category';
+import { TABLES } from '../tables';
 
 /** A monthly spending limit, overall or for one category. */
-@Entity({ name: 'budgets' })
+@Entity({ name: TABLES.budgets })
 export class Budget {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

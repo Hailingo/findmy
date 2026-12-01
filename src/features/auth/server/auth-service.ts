@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import QRCode from 'qrcode';
 import speakeasy from 'speakeasy';
 import { getDb } from '@/shared/db/data-source';
+import { TABLES } from '@/shared/db/tables';
 import type { User } from '@/shared/db/entities/User';
 import type { SignInInput, SignUpInput } from '../schemas';
 
@@ -17,7 +18,7 @@ const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
 export async function signUp(input: SignUpInput) {
   const db = await getDb();
-  const users = db.getRepository<User>('User');
+  const users = db.getRepository<User>(TABLES.users);
   const email = normalizeEmail(input.email);
 
   const existing = await users.findOneBy({ email });
@@ -43,7 +44,7 @@ export async function signUp(input: SignUpInput) {
 
 export async function signIn(input: SignInInput): Promise<SignInResult> {
   const db = await getDb();
-  const users = db.getRepository<User>('User');
+  const users = db.getRepository<User>(TABLES.users);
   const user = await users.findOneBy({ email: normalizeEmail(input.email) });
   if (!user) return { ok: false, reason: 'invalid' };
 

@@ -12,7 +12,7 @@ vi.mock('@/shared/db/data-source', () => ({
   getDb: async () => ({
     query: mocks.query,
     getRepository: (name: string) =>
-      name === 'Category'
+      name === 'categories'
         ? { findOneBy: mocks.findCategory }
         : { save: mocks.saveBudget, delete: mocks.deleteBudget },
   }),

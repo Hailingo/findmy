@@ -1,4 +1,5 @@
 import { getDb } from '@/shared/db/data-source';
+import { TABLES } from '@/shared/db/tables';
 import type { Budget } from '@/shared/db/entities/Budget';
 import type { Category } from '@/shared/db/entities/Category';
 import type {
@@ -71,12 +72,12 @@ export async function createBudget(
 
   if (input.categoryId) {
     const category = await db
-      .getRepository<Category>('Category')
+      .getRepository<Category>(TABLES.categories)
       .findOneBy({ id: input.categoryId, userId });
     if (!category) return null;
   }
 
-  const saved = await db.getRepository<Budget>('Budget').save({
+  const saved = await db.getRepository<Budget>(TABLES.budgets).save({
     userId,
     goal: input.goal,
     priority: input.priority,
@@ -96,7 +97,7 @@ export async function createBudget(
 export async function deleteBudget(userId: string, id: string) {
   const db = await getDb();
   const result = await db
-    .getRepository<Budget>('Budget')
+    .getRepository<Budget>(TABLES.budgets)
     .delete({ id, userId });
   return (result.affected ?? 0) > 0;
 }

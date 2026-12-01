@@ -6,10 +6,8 @@ import { Session } from './entities/Session';
 import { Transaction } from './entities/Transaction';
 import { User } from './entities/User';
 
-// NOTE: look entities up by name (`getRepository<User>('User')`), not by class.
-// The instrumentation hook and the route handlers are bundled separately, so
-// each has its own copy of the entity classes; this DataSource (cached on
-// globalThis) only recognises the copies it was created with.
+// NOTE: look entities up by table name (`getRepository<User>(TABLES.users)`),
+// never by class or class name; see `tables.ts` for why.
 const globalForDb = globalThis as unknown as { dataSource?: DataSource };
 
 export const dataSource =

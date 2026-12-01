@@ -9,8 +9,9 @@ import {
 } from 'typeorm';
 import { Category } from './Category';
 import type { TransactionType } from '@/shared/types/transaction';
+import { TABLES } from '../tables';
 
-@Entity({ name: 'transactions' })
+@Entity({ name: TABLES.transactions })
 @Index(['userId', 'date', 'id'])
 export class Transaction {
   @PrimaryGeneratedColumn('uuid')

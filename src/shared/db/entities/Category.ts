@@ -1,6 +1,7 @@
 import { Column, Entity, PrimaryGeneratedColumn, Unique } from 'typeorm';
+import { TABLES } from '../tables';
 
-@Entity({ name: 'categories' })
+@Entity({ name: TABLES.categories })
 @Unique(['userId', 'name'])
 export class Category {
   @PrimaryGeneratedColumn('uuid')

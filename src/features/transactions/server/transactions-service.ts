@@ -1,5 +1,6 @@
 import { findOrCreateCategory } from '@/features/categories/server/categories-service';
 import { getDb } from '@/shared/db/data-source';
+import { TABLES } from '@/shared/db/tables';
 import type { Transaction } from '@/shared/db/entities/Transaction';
 import type {
   TransactionDto,
@@ -23,7 +24,7 @@ export async function listTransactions(
 ): Promise<TransactionsPage> {
   const db = await getDb();
   const qb = db
-    .getRepository<Transaction>('Transaction')
+    .getRepository<Transaction>(TABLES.transactions)
     .createQueryBuilder('t')
     .leftJoinAndSelect('t.category', 'c')
     .where('t.userId = :userId', { userId })
@@ -54,7 +55,7 @@ export async function createTransaction(
     ? await findOrCreateCategory(userId, input.category)
     : null;
   const db = await getDb();
-  const saved = await db.getRepository<Transaction>('Transaction').save({
+  const saved = await db.getRepository<Transaction>(TABLES.transactions).save({
     userId,
     categoryId: category?.id ?? null,
     type: input.type,
@@ -69,7 +70,7 @@ export async function createTransaction(
 export async function deleteTransaction(userId: string, id: string) {
   const db = await getDb();
   const result = await db
-    .getRepository<Transaction>('Transaction')
+    .getRepository<Transaction>(TABLES.transactions)
     .delete({ id, userId });
   return (result.affected ?? 0) > 0;
 }

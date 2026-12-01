@@ -4,8 +4,9 @@ import {
   Entity,
   PrimaryGeneratedColumn,
 } from 'typeorm';
+import { TABLES } from '../tables';
 
-@Entity({ name: 'users' })
+@Entity({ name: TABLES.users })
 export class User {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
