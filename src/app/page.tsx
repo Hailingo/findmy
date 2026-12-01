@@ -1,4 +1,5 @@
 import { AuthGate, UserMenu } from '@/features/auth';
+import { BudgetsPanel } from '@/features/budgets';
 import { CategoryList } from '@/features/categories';
 import { StatsPanel } from '@/features/stats';
 import { TransactionForm, TransactionList } from '@/features/transactions';
@@ -24,6 +25,7 @@ export default function Home() {
           </main>
           <aside className="flex min-h-0 flex-col gap-8 lg:overflow-y-auto">
             <StatsPanel />
+            <BudgetsPanel />
             <CategoryList />
           </aside>
         </div>

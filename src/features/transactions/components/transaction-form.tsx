@@ -38,6 +38,7 @@ export function TransactionForm() {
         queryClient.invalidateQueries({ queryKey: TRANSACTIONS_KEY }),
         queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY }),
         queryClient.invalidateQueries({ queryKey: ['stats'] }),
+        queryClient.invalidateQueries({ queryKey: ['budgets'] }),
       ]),
   });
 

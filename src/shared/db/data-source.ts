@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
+import { Budget } from './entities/Budget';
 import { Category } from './entities/Category';
 import { Session } from './entities/Session';
 import { Transaction } from './entities/Transaction';
@@ -16,7 +17,7 @@ export const dataSource =
   new DataSource({
     type: 'postgres',
     url: process.env.DATABASE_URL,
-    entities: [User, Session, Category, Transaction],
+    entities: [User, Session, Category, Transaction, Budget],
     synchronize: process.env.NODE_ENV !== 'production',
   });
 

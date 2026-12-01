@@ -12,11 +12,12 @@ export function CategoryList() {
   const remove = useMutation({
     mutationFn: (id: string) =>
       api(`/api/categories/${id}`, { method: 'DELETE' }),
-    // Its transactions stay and become uncategorized, so refresh them too.
+    // Its transactions stay and become uncategorized, and its budgets are
+    // deleted, so refresh those too.
     onSuccess: () =>
       Promise.all(
-        [CATEGORIES_KEY, ['transactions'], ['stats']].map((queryKey) =>
-          queryClient.invalidateQueries({ queryKey }),
+        [CATEGORIES_KEY, ['transactions'], ['stats'], ['budgets']].map(
+          (queryKey) => queryClient.invalidateQueries({ queryKey }),
         ),
       ),
   });

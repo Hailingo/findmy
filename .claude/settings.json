@@ -24,8 +24,9 @@
       "Bash(git fetch *)",
 
       "mcp__claude-in-chrome",
-      "mcp__Claude_Browser",
-
+      "mcp__Claude_Browser"
+    ],
+    "ask": [
       "Bash(gh pr view *)",
       "Bash(gh pr diff *)",
       "Bash(gh pr list *)",
@@ -83,7 +84,14 @@
       "Bash(gh api * -F *)",
       "Bash(gh api * --field *)",
       "Bash(gh api * --raw-field *)",
-      "Bash(gh api * --input *)"
+      "Bash(gh api * --input *)",
+
+      "Bash(pnpm dev)",
+      "Bash(pnpm run dev)",
+      "Bash(pnpm dev *)",
+      "Bash(npx next dev*)",
+      "Bash(next dev*)",
+      "mcp__Claude_Browser__preview_start"
     ]
   }
 }

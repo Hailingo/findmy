@@ -18,7 +18,7 @@ export function TransactionRow({
     mutationFn: () => api(`/api/transactions/${t.id}`, { method: 'DELETE' }),
     onSuccess: () =>
       Promise.all(
-        [TRANSACTIONS_KEY, ['stats']].map((queryKey) =>
+        [TRANSACTIONS_KEY, ['stats'], ['budgets']].map((queryKey) =>
           queryClient.invalidateQueries({ queryKey }),
         ),
       ),
