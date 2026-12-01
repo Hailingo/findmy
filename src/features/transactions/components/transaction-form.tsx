@@ -2,6 +2,7 @@
 
 import { useForm } from '@tanstack/react-form';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { z } from 'zod';
 import { PRIORITY_LABELS, useBudgets } from '@/features/budgets';
 import { CATEGORIES_KEY, useCategories } from '@/features/categories';
@@ -11,6 +12,7 @@ import { Input } from '@/ui/input';
 import { Select } from '@/ui/select';
 import { postJson } from '@/shared/utils/fetcher';
 import { fieldError } from '@/shared/utils/form';
+import { prefillCategory } from '../prefill-category';
 import { createTransactionSchema } from '../schemas';
 import { TRANSACTIONS_KEY } from '../hooks/use-transactions';
 
@@ -71,6 +73,19 @@ export function TransactionForm() {
       }
     },
   });
+
+  // Choosing a budget fills in its category, unless the user typed their own.
+  const lastPrefilled = useRef<string | undefined>(undefined);
+  const chooseBudget = (budgetId: string) => {
+    const category = prefillCategory({
+      current: form.getFieldValue('category'),
+      lastPrefilled: lastPrefilled.current,
+      budgetCategory: budgets.find((b) => b.id === budgetId)?.category ?? null,
+    });
+    if (category === undefined) return;
+    form.setFieldValue('category', category);
+    lastPrefilled.current = category;
+  };
 
   return (
     <form
@@ -159,7 +174,10 @@ export function TransactionForm() {
                     value={f.state.value}
                     disabled={type === 'income'}
                     onBlur={f.handleBlur}
-                    onChange={(e) => f.handleChange(e.target.value)}
+                    onChange={(e) => {
+                      f.handleChange(e.target.value);
+                      chooseBudget(e.target.value);
+                    }}
                   >
                     <option value="">
                       {type === 'income'
