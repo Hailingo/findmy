@@ -3,6 +3,7 @@
 import { useForm } from '@tanstack/react-form';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
+import { PRIORITY_LABELS, useBudgets } from '@/features/budgets';
 import { CATEGORIES_KEY, useCategories } from '@/features/categories';
 import { Button } from '@/ui/button';
 import { Field } from '@/ui/field';
@@ -13,11 +14,12 @@ import { fieldError } from '@/shared/utils/form';
 import { createTransactionSchema } from '../schemas';
 import { TRANSACTIONS_KEY } from '../hooks/use-transactions';
 
-// The form keeps the amount as text and an empty category as '';
-// the API schema expects a number and an optional category.
+// The form keeps the amount as text and an empty category or budget as '';
+// the API schema expects a number and optional values.
 const formSchema = createTransactionSchema.extend({
   amount: z.string().refine((v) => Number(v) > 0, 'Must be greater than 0'),
   category: z.string().trim().max(64),
+  budgetId: z.string(),
 });
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -25,6 +27,12 @@ const today = () => new Date().toISOString().slice(0, 10);
 export function TransactionForm() {
   const queryClient = useQueryClient();
   const { data: categories = [] } = useCategories();
+  // The budget list is the same every month; the current one is enough here.
+  const now = new Date();
+  const { data: budgets = [] } = useBudgets(
+    now.getFullYear(),
+    now.getMonth() + 1,
+  );
 
   const create = useMutation({
     mutationFn: (v: z.infer<typeof formSchema>) =>
@@ -32,6 +40,8 @@ export function TransactionForm() {
         ...v,
         amount: Number(v.amount),
         category: v.category || undefined,
+        // Only expenses count toward a budget.
+        budgetId: v.type === 'expense' ? v.budgetId || undefined : undefined,
       }),
     onSuccess: () =>
       Promise.all([
@@ -47,6 +57,7 @@ export function TransactionForm() {
       type: 'expense' as 'income' | 'expense',
       date: today(),
       category: '',
+      budgetId: '',
       name: '',
       amount: '',
     },
@@ -138,7 +149,37 @@ export function TransactionForm() {
           </Field>
         )}
       </form.Field>
-      <div className="flex items-end">
+      <form.Subscribe selector={(state) => state.values.type}>
+        {(type) => (
+          <form.Field name="budgetId">
+            {(f) => (
+              <div className="col-span-full sm:col-span-5">
+                <Field label="Budget item (optional)">
+                  <Select
+                    value={f.state.value}
+                    disabled={type === 'income'}
+                    onBlur={f.handleBlur}
+                    onChange={(e) => f.handleChange(e.target.value)}
+                  >
+                    <option value="">
+                      {type === 'income'
+                        ? 'Only expenses can count toward a budget'
+                        : 'None (counted by category)'}
+                    </option>
+                    {type === 'expense' &&
+                      budgets.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.goal} ({PRIORITY_LABELS[b.priority]})
+                        </option>
+                      ))}
+                  </Select>
+                </Field>
+              </div>
+            )}
+          </form.Field>
+        )}
+      </form.Subscribe>
+      <div className="col-span-full flex items-end sm:col-span-1">
         <Button className="w-full" disabled={create.isPending}>
           Add
         </Button>

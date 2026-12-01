@@ -7,6 +7,7 @@ import {
   ManyToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
+import { Budget } from './Budget';
 import { Category } from './Category';
 import type { TransactionType } from '@/shared/types/transaction';
 import { TABLES } from '../tables';
@@ -27,6 +28,17 @@ export class Transaction {
   @ManyToOne(() => Category, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'categoryId' })
   category!: Category | null;
+
+  /**
+   * The budget this expense counts toward. Null means it is not attached and
+   * counts toward budgets by category instead (also after the budget is deleted).
+   */
+  @Column({ type: 'uuid', nullable: true })
+  budgetId!: string | null;
+
+  @ManyToOne(() => Budget, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'budgetId' })
+  budget!: Budget | null;
 
   @Column({ type: 'varchar', length: 16 })
   type!: TransactionType;

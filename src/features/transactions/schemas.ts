@@ -9,6 +9,8 @@ export const createTransactionSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date'),
   /** Optional: a transaction may have no category. */
   category: z.string().trim().max(64).optional(),
+  /** Optional: the budget item this expense counts toward. */
+  budgetId: z.uuid().optional(),
 });
 
 export type CreateTransactionInput = z.infer<typeof createTransactionSchema>;

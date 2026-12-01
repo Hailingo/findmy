@@ -39,6 +39,8 @@ export type BudgetProgressDto = {
   id: string;
   goal: string;
   priority: BudgetPriority;
+  /** Null for a budget that covers all expenses. */
+  categoryId: string | null;
   /** Category name, or null for a budget that covers all expenses. */
   category: string | null;
   amount: number;

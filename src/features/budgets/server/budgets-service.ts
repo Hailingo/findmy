@@ -10,16 +10,24 @@ import type {
 import { buildForecast } from '../forecast';
 import type { BudgetPeriod, CreateBudgetInput } from '../schemas';
 
-// Spent = the user's expenses in the month, narrowed to the budget's category
-// when it has one.
+// Spent = the user's expenses in the month that count toward the budget: those
+// attached to it, plus unattached ones in its category (any, if it has none).
+// An attached expense counts only toward the budget it is attached to.
 const PROGRESS_SQL = `
-  select b.id, b.goal, b.priority, c.name as category, b.amount::float8 as amount,
+  select b.id, b.goal, b.priority, b."categoryId" as "categoryId", c.name as category,
+    b.amount::float8 as amount,
     coalesce((
       select sum(t.amount) from transactions t
       where t."userId" = b."userId" and t.type = 'expense'
         and extract(year from t.date) = $2
         and extract(month from t.date) = $3
-        and (b."categoryId" is null or t."categoryId" = b."categoryId")
+        and (
+          t."budgetId" = b.id
+          or (
+            t."budgetId" is null
+            and (b."categoryId" is null or t."categoryId" = b."categoryId")
+          )
+        )
     ), 0)::float8 as spent
   from budgets b
   left join categories c on c.id = b."categoryId"
@@ -90,6 +98,48 @@ export async function createBudget(
     priority: saved.priority,
     categoryId: saved.categoryId,
     amount: input.amount,
+  };
+}
+
+export type UpdateBudgetResult =
+  | { ok: true; budget: BudgetDto }
+  | { ok: false; reason: 'budget' | 'category' };
+
+/** Replaces the fields of one of the user's own budgets. */
+export async function updateBudget(
+  userId: string,
+  id: string,
+  input: CreateBudgetInput,
+): Promise<UpdateBudgetResult> {
+  const db = await getDb();
+
+  if (input.categoryId) {
+    const category = await db
+      .getRepository<Category>(TABLES.categories)
+      .findOneBy({ id: input.categoryId, userId });
+    if (!category) return { ok: false, reason: 'category' };
+  }
+
+  const result = await db.getRepository<Budget>(TABLES.budgets).update(
+    { id, userId },
+    {
+      goal: input.goal,
+      priority: input.priority,
+      categoryId: input.categoryId ?? null,
+      amount: input.amount.toFixed(2),
+    },
+  );
+  if (!result.affected) return { ok: false, reason: 'budget' };
+
+  return {
+    ok: true,
+    budget: {
+      id,
+      goal: input.goal,
+      priority: input.priority,
+      categoryId: input.categoryId ?? null,
+      amount: input.amount,
+    },
   };
 }
 

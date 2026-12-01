@@ -1,10 +1,7 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
-import { Budget } from './entities/Budget';
-import { Category } from './entities/Category';
-import { Session } from './entities/Session';
-import { Transaction } from './entities/Transaction';
-import { User } from './entities/User';
+import { describeError } from './describe-error';
+import { schemaOptions } from './options';
 
 // NOTE: look entities up by table name (`getRepository<User>(TABLES.users)`),
 // never by class or class name; see `tables.ts` for why.
@@ -20,8 +17,12 @@ export const dataSource =
   new DataSource({
     type: 'postgres',
     url: process.env.DATABASE_URL,
-    entities: [User, Session, Category, Transaction, Budget],
+    ...schemaOptions,
+    // Development follows the entities directly; production never alters the
+    // schema from the entities and applies the migrations instead, once per
+    // database (TypeORM records them in its `migrations` table).
     synchronize: !isProduction,
+    migrationsRun: isProduction,
     // Hosted databases cap connections per user (a few on small plans). Each
     // serverless instance keeps its own pool, so keep it tiny in production;
     // raise it with DB_POOL_MAX if the plan allows.
@@ -52,7 +53,7 @@ export async function getDb() {
         })
         .catch((error: Error) => {
           globalForDb.dbReady = undefined; // let the next request retry
-          console.error('[db] not connected:', error.message);
+          console.error('[db] not connected:', describeError(error));
           throw error;
         });
   return globalForDb.dbReady;

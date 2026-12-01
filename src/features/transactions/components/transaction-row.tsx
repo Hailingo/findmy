@@ -30,7 +30,12 @@ export function TransactionRow({
       <td className={cn(!t.category && 'text-neutral-400')}>
         {t.category ?? 'Uncategorized'}
       </td>
-      <td>{t.name}</td>
+      <td>
+        {t.name}
+        {t.budget && (
+          <div className="text-xs text-neutral-500">Budget: {t.budget}</div>
+        )}
+      </td>
       <td
         className={cn(
           'text-right whitespace-nowrap',

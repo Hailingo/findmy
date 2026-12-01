@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   query: vi.fn(),
   saveBudget: vi.fn(),
   deleteBudget: vi.fn(),
+  updateBudget: vi.fn(),
   findCategory: vi.fn(),
 }));
 
@@ -14,7 +15,11 @@ vi.mock('@/shared/db/data-source', () => ({
     getRepository: (name: string) =>
       name === 'categories'
         ? { findOneBy: mocks.findCategory }
-        : { save: mocks.saveBudget, delete: mocks.deleteBudget },
+        : {
+            save: mocks.saveBudget,
+            delete: mocks.deleteBudget,
+            update: mocks.updateBudget,
+          },
   }),
 }));
 
@@ -23,6 +28,7 @@ import {
   deleteBudget,
   getForecast,
   listBudgetProgress,
+  updateBudget,
 } from './budgets-service';
 
 const CATEGORY_ID = '3b3c8c36-f67d-4b0e-aa47-eaefd7b8ed19';
@@ -47,6 +53,35 @@ describe('listBudgetProgress', () => {
     expect(sql).toContain(`t.type = 'expense'`);
     // A budget without a category counts every expense.
     expect(sql).toContain('b."categoryId" is null or');
+  });
+
+  it('counts attached expenses only toward their own budget', async () => {
+    mocks.query.mockResolvedValue([]);
+
+    await listBudgetProgress('u1', { year: 2026, month: 11 });
+
+    const sql = (mocks.query.mock.calls[0][0] as string).replace(/\s+/g, ' ');
+    // Attached to this budget: counts here.
+    expect(sql).toContain('t."budgetId" = b.id');
+    // Unattached: falls back to matching by category.
+    expect(sql).toContain('t."budgetId" is null and (b."categoryId" is null');
+  });
+
+  it('passes the category id through for the edit form', async () => {
+    mocks.query.mockResolvedValue([
+      {
+        id: 'b1',
+        goal: 'Food',
+        categoryId: CATEGORY_ID,
+        category: 'Food',
+        amount: 10,
+        spent: 1,
+      },
+    ]);
+
+    const [budget] = await listBudgetProgress('u1', { year: 2026, month: 11 });
+
+    expect(budget.categoryId).toBe(CATEGORY_ID);
   });
 
   it('lists the most important priority first', async () => {
@@ -185,6 +220,71 @@ describe('createBudget', () => {
       expect.objectContaining({ categoryId: null }),
     );
     expect(budget?.categoryId).toBeNull();
+  });
+});
+
+describe('updateBudget', () => {
+  const input = { goal: 'Groceries', priority: 'maybe' as const, amount: 500 };
+
+  it('replaces the fields of the caller’s own budget', async () => {
+    mocks.findCategory.mockResolvedValue({ id: CATEGORY_ID, userId: 'u1' });
+    mocks.updateBudget.mockResolvedValue({ affected: 1 });
+
+    const result = await updateBudget('u1', 'b1', {
+      ...input,
+      categoryId: CATEGORY_ID,
+    });
+
+    expect(mocks.updateBudget).toHaveBeenCalledWith(
+      { id: 'b1', userId: 'u1' },
+      {
+        goal: 'Groceries',
+        priority: 'maybe',
+        categoryId: CATEGORY_ID,
+        amount: '500.00',
+      },
+    );
+    expect(result).toEqual({
+      ok: true,
+      budget: {
+        id: 'b1',
+        goal: 'Groceries',
+        priority: 'maybe',
+        categoryId: CATEGORY_ID,
+        amount: 500,
+      },
+    });
+  });
+
+  it('can remove the category, making it an overall budget', async () => {
+    mocks.updateBudget.mockResolvedValue({ affected: 1 });
+
+    const result = await updateBudget('u1', 'b1', input);
+
+    expect(mocks.findCategory).not.toHaveBeenCalled();
+    expect(mocks.updateBudget).toHaveBeenCalledWith(
+      { id: 'b1', userId: 'u1' },
+      expect.objectContaining({ categoryId: null }),
+    );
+    expect(result.ok && result.budget.categoryId).toBeNull();
+  });
+
+  it('reports a missing budget, e.g. another user’s', async () => {
+    mocks.updateBudget.mockResolvedValue({ affected: 0 });
+
+    expect(await updateBudget('u1', 'someone-elses', input)).toEqual({
+      ok: false,
+      reason: 'budget',
+    });
+  });
+
+  it('refuses a category that is not the user’s and changes nothing', async () => {
+    mocks.findCategory.mockResolvedValue(null);
+
+    expect(
+      await updateBudget('u1', 'b1', { ...input, categoryId: CATEGORY_ID }),
+    ).toEqual({ ok: false, reason: 'category' });
+    expect(mocks.updateBudget).not.toHaveBeenCalled();
   });
 });
 

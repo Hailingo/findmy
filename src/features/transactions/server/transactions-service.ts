@@ -1,6 +1,7 @@
 import { findOrCreateCategory } from '@/features/categories/server/categories-service';
 import { getDb } from '@/shared/db/data-source';
 import { TABLES } from '@/shared/db/tables';
+import type { Budget } from '@/shared/db/entities/Budget';
 import type { Transaction } from '@/shared/db/entities/Transaction';
 import type {
   TransactionDto,
@@ -15,6 +16,8 @@ const toDto = (t: Transaction): TransactionDto => ({
   amount: Number(t.amount),
   date: t.date,
   category: t.category?.name ?? null,
+  budgetId: t.budgetId,
+  budget: t.budget?.goal ?? null,
 });
 
 // Keyset pagination over (date DESC, id DESC); cursor is "<date>|<id>".
@@ -27,6 +30,7 @@ export async function listTransactions(
     .getRepository<Transaction>(TABLES.transactions)
     .createQueryBuilder('t')
     .leftJoinAndSelect('t.category', 'c')
+    .leftJoinAndSelect('t.budget', 'b')
     .where('t.userId = :userId', { userId })
     .orderBy('t.date', 'DESC')
     .addOrderBy('t.id', 'DESC')
@@ -47,23 +51,39 @@ export async function listTransactions(
   };
 }
 
+/**
+ * Creates a transaction; null if the budget it should be attached to is not
+ * one of the user's. Only expenses can be attached: budgets limit spending, so
+ * a budget on an income is ignored.
+ */
 export async function createTransaction(
   userId: string,
   input: CreateTransactionInput,
-): Promise<TransactionDto> {
+): Promise<TransactionDto | null> {
+  const db = await getDb();
+
+  const budgetId = input.type === 'expense' ? input.budgetId : undefined;
+  let budget: Budget | null = null;
+  if (budgetId) {
+    budget = await db
+      .getRepository<Budget>(TABLES.budgets)
+      .findOneBy({ id: budgetId, userId });
+    if (!budget) return null;
+  }
+
   const category = input.category
     ? await findOrCreateCategory(userId, input.category)
     : null;
-  const db = await getDb();
   const saved = await db.getRepository<Transaction>(TABLES.transactions).save({
     userId,
     categoryId: category?.id ?? null,
+    budgetId: budget?.id ?? null,
     type: input.type,
     name: input.name,
     amount: input.amount.toFixed(2),
     date: input.date,
   });
-  return toDto({ ...saved, category });
+  return toDto({ ...saved, category, budget });
 }
 
 /** Deletes one of the user's own transactions; false if it does not exist. */

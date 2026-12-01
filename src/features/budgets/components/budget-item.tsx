@@ -1,19 +1,28 @@
 'use client';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { cn } from '@/shared/utils/cn';
 import { api } from '@/shared/utils/fetcher';
 import { formatMoney } from '@/shared/utils/format';
 import type { BudgetProgressDto } from '@/shared/types/budget';
 import { BUDGETS_KEY } from '../hooks/use-budgets';
+import { BudgetForm } from './budget-form';
 import { PriorityBadge } from './priority-badge';
 
 export function BudgetItem({ budget: b }: { budget: BudgetProgressDto }) {
   const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
 
   const remove = useMutation({
     mutationFn: () => api(`/api/budgets/${b.id}`, { method: 'DELETE' }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: BUDGETS_KEY }),
+    // Transactions attached to it lose their budget label.
+    onSuccess: () =>
+      Promise.all(
+        [BUDGETS_KEY, ['transactions']].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      ),
   });
 
   const percent = (b.spent / b.amount) * 100;
@@ -23,6 +32,14 @@ export function BudgetItem({ budget: b }: { budget: BudgetProgressDto }) {
     : percent >= 80
       ? 'bg-amber-500'
       : 'bg-green-500';
+
+  if (editing) {
+    return (
+      <li className="border-t border-neutral-100 py-3">
+        <BudgetForm budget={b} onClose={() => setEditing(false)} />
+      </li>
+    );
+  }
 
   return (
     <li className="flex flex-col gap-1 border-t border-neutral-100 py-3 text-sm">
@@ -34,15 +51,25 @@ export function BudgetItem({ budget: b }: { budget: BudgetProgressDto }) {
             {b.category ?? 'All categories'}
           </div>
         </div>
-        <button
-          type="button"
-          aria-label={`Delete budget ${b.goal}`}
-          disabled={remove.isPending}
-          className="rounded px-2 text-neutral-400 hover:bg-neutral-100 hover:text-red-700"
-          onClick={() => remove.mutate()}
-        >
-          ×
-        </button>
+        <div className="flex shrink-0 gap-1 text-xs">
+          <button
+            type="button"
+            aria-label={`Edit budget ${b.goal}`}
+            className="rounded px-2 py-1 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900"
+            onClick={() => setEditing(true)}
+          >
+            Edit
+          </button>
+          <button
+            type="button"
+            aria-label={`Delete budget ${b.goal}`}
+            disabled={remove.isPending}
+            className="rounded px-2 py-1 text-neutral-500 hover:bg-neutral-100 hover:text-red-700"
+            onClick={() => remove.mutate()}
+          >
+            Delete
+          </button>
+        </div>
       </div>
 
       <div

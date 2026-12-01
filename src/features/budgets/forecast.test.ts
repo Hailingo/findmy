@@ -10,6 +10,7 @@ const budget = (
   id: `${priority}-${amount}`,
   goal: priority,
   priority,
+  categoryId: null,
   category: null,
   amount,
   spent,

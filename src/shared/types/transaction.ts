@@ -13,6 +13,10 @@ export type TransactionDto = {
   date: string;
   /** Null for uncategorized transactions. */
   category: string | null;
+  /** The budget it is attached to, if any. */
+  budgetId: string | null;
+  /** That budget's goal, if any. */
+  budget: string | null;
 };
 
 export type TransactionsPage = {

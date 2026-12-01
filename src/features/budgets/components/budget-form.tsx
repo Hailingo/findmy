@@ -8,8 +8,12 @@ import { Button } from '@/ui/button';
 import { Field } from '@/ui/field';
 import { Input } from '@/ui/input';
 import { Select } from '@/ui/select';
-import { BUDGET_PRIORITIES, type BudgetPriority } from '@/shared/types/budget';
-import { postJson } from '@/shared/utils/fetcher';
+import {
+  BUDGET_PRIORITIES,
+  type BudgetPriority,
+  type BudgetProgressDto,
+} from '@/shared/types/budget';
+import { api, postJson } from '@/shared/utils/fetcher';
 import { fieldError } from '@/shared/utils/form';
 import { BUDGETS_KEY } from '../hooks/use-budgets';
 import { PRIORITY_LABELS } from '../priority';
@@ -22,35 +26,62 @@ const formSchema = createBudgetSchema.extend({
   categoryId: z.string(),
 });
 
-export function BudgetForm() {
+type FormValues = z.infer<typeof formSchema>;
+
+/**
+ * Adds a budget, or edits `budget` when one is given. `onClose` runs after a
+ * successful save and when editing is cancelled.
+ */
+export function BudgetForm({
+  budget,
+  onClose,
+}: {
+  budget?: BudgetProgressDto;
+  onClose?: () => void;
+}) {
   const queryClient = useQueryClient();
   const { data: categories = [] } = useCategories();
+  const editing = !!budget;
 
-  const create = useMutation({
-    mutationFn: (v: z.infer<typeof formSchema>) =>
-      postJson('/api/budgets', {
+  const save = useMutation({
+    mutationFn: (v: FormValues) => {
+      const body = {
         goal: v.goal,
         priority: v.priority,
         amount: Number(v.amount),
         categoryId: v.categoryId || undefined,
-      }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: BUDGETS_KEY }),
+      };
+      return budget
+        ? api(`/api/budgets/${budget.id}`, {
+            method: 'PUT',
+            body: JSON.stringify(body),
+          })
+        : postJson('/api/budgets', body);
+    },
+    // A renamed budget shows its new name on attached transactions.
+    onSuccess: () =>
+      Promise.all(
+        [BUDGETS_KEY, ['transactions']].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      ),
   });
 
   const form = useForm({
     defaultValues: {
-      goal: '',
-      priority: 'required' as BudgetPriority,
-      categoryId: '',
-      amount: '',
+      goal: budget?.goal ?? '',
+      priority: (budget?.priority ?? 'required') as BudgetPriority,
+      categoryId: budget?.categoryId ?? '',
+      amount: budget ? String(budget.amount) : '',
     },
     validators: { onChange: formSchema, onBlur: formSchema },
     onSubmit: async ({ value, formApi }) => {
       try {
-        await create.mutateAsync(value);
-        formApi.reset();
+        await save.mutateAsync(value);
+        if (!editing) formApi.reset();
+        onClose?.();
       } catch {
-        // shown through create.error
+        // shown through save.error
       }
     },
   });
@@ -130,10 +161,24 @@ export function BudgetForm() {
         )}
       </form.Field>
 
-      {create.error && (
-        <p className="text-xs text-red-600">{create.error.message}</p>
+      {save.error && (
+        <p className="text-xs text-red-600">{save.error.message}</p>
       )}
-      <Button disabled={create.isPending}>Add budget</Button>
+      <div className="flex gap-2">
+        <Button className="flex-1" disabled={save.isPending}>
+          {editing ? 'Save changes' : 'Add budget'}
+        </Button>
+        {editing && (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={save.isPending}
+            onClick={onClose}
+          >
+            Cancel
+          </Button>
+        )}
+      </div>
     </form>
   );
 }

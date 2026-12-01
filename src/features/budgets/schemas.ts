@@ -9,6 +9,9 @@ export const createBudgetSchema = z.object({
   categoryId: z.uuid().optional(),
 });
 
+/** An update replaces every field, so it has the same shape as a new budget. */
+export const updateBudgetSchema = createBudgetSchema;
+
 export const budgetPeriodSchema = z.object({
   year: z.coerce.number().int().min(2000).max(2100),
   month: z.coerce.number().int().min(1).max(12),

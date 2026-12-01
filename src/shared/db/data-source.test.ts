@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fake = vi.hoisted(() => ({
   initialize: vi.fn(),
-  options: undefined as { extra?: { max?: number } } | undefined,
+  options: undefined as
+    | {
+        extra?: { max?: number };
+        migrationsRun?: boolean;
+        migrations?: unknown[];
+      }
+    | undefined,
 }));
 
 // A stand-in for TypeORM's DataSource that never touches a database.
@@ -10,7 +16,7 @@ vi.mock('typeorm', async (importOriginal) => {
   const actual = await importOriginal<typeof import('typeorm')>();
   class FakeDataSource {
     isInitialized = false;
-    constructor(options: { extra?: { max?: number } }) {
+    constructor(options: NonNullable<typeof fake.options>) {
       fake.options = options;
     }
     async initialize() {
@@ -105,11 +111,49 @@ describe('getDb', () => {
     expect(fake.initialize).toHaveBeenCalledTimes(2);
   });
 
+  it('logs why the connection failed even when the error has no message', async () => {
+    // Connecting to `localhost` fails with an AggregateError with message ''.
+    fake.initialize.mockRejectedValueOnce(
+      new AggregateError([new Error('connect ECONNREFUSED 127.0.0.1:5432')]),
+    );
+    const { getDb } = await loadModule();
+
+    await expect(getDb()).rejects.toThrow();
+
+    expect(console.error).toHaveBeenCalledWith(
+      '[db] not connected:',
+      'connect ECONNREFUSED 127.0.0.1:5432',
+    );
+  });
+
   it('fails clearly when DATABASE_URL is missing', async () => {
     const { getDb } = await loadModule({ DATABASE_URL: '' });
 
     await expect(getDb()).rejects.toThrow('DATABASE_URL is not set');
     expect(fake.initialize).not.toHaveBeenCalled();
+  });
+});
+
+describe('schema management', () => {
+  it('applies migrations on connect in production, not synchronize', async () => {
+    await loadModule({ NODE_ENV: 'production' });
+
+    expect(fake.options).toMatchObject({
+      synchronize: false,
+      migrationsRun: true,
+    });
+    expect(fake.options?.migrations?.length).toBeGreaterThan(0);
+  });
+
+  it('follows the entities with synchronize in development, without migrations', async () => {
+    await loadModule({ NODE_ENV: 'development' });
+
+    // Migrations would run before synchronize creates the tables on a fresh
+    // development database and fail, so they stay production-only.
+    expect(fake.options).toMatchObject({
+      synchronize: true,
+      migrationsRun: false,
+    });
   });
 });
 

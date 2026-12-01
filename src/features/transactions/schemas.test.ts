@@ -22,6 +22,20 @@ describe('createTransactionSchema', () => {
     );
   });
 
+  it('accepts an attached budget and allows omitting it', () => {
+    const budgetId = '3b3c8c36-f67d-4b0e-aa47-eaefd7b8ed19';
+    expect(
+      createTransactionSchema.safeParse({ ...valid, budgetId }).success,
+    ).toBe(true);
+    expect(createTransactionSchema.safeParse(valid).success).toBe(true);
+  });
+
+  it('rejects a budget id that is not a uuid', () => {
+    expect(
+      createTransactionSchema.safeParse({ ...valid, budgetId: 'rent' }).success,
+    ).toBe(false);
+  });
+
   it('trims the category', () => {
     const parsed = createTransactionSchema.parse({
       ...valid,
