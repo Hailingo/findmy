@@ -4,7 +4,7 @@ const fake = vi.hoisted(() => ({
   initialize: vi.fn(),
   options: undefined as
     | {
-        extra?: { max?: number };
+        extra?: { max?: number; maxUses?: number };
         migrationsRun?: boolean;
         migrations?: unknown[];
       }
@@ -154,6 +154,18 @@ describe('schema management', () => {
       synchronize: true,
       migrationsRun: false,
     });
+  });
+});
+
+describe('connection lifetime', () => {
+  it('closes each connection after use in production', async () => {
+    await loadModule({ NODE_ENV: 'production' });
+    expect(fake.options?.extra?.maxUses).toBe(1);
+  });
+
+  it('keeps connections in development', async () => {
+    await loadModule({ NODE_ENV: 'development' });
+    expect(fake.options?.extra?.maxUses).toBeUndefined();
   });
 });
 

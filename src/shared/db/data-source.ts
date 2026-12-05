@@ -26,7 +26,14 @@ export const dataSource =
     // Hosted databases cap connections per user (a few on small plans). Each
     // serverless instance keeps its own pool, so keep it tiny in production;
     // raise it with DB_POOL_MAX if the plan allows.
-    extra: { max: Number(process.env.DB_POOL_MAX) || (isProduction ? 1 : 10) },
+    extra: {
+      max: Number(process.env.DB_POOL_MAX) || (isProduction ? 1 : 10),
+      // Production also closes a connection as soon as it has been used. A
+      // suspended serverless instance cannot run the pool's idle timer, so a
+      // kept connection would stay open and count against the limit. The price
+      // is a new connection per query.
+      ...(isProduction && { maxUses: 1 }),
+    },
   });
 
 globalForDb.dataSource = dataSource;

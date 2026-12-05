@@ -14,6 +14,7 @@ export function useMe() {
         throw e;
       }
     },
-    retry: false,
+    // Keeps the default retries: a 401 is already turned into `null` above, so
+    // only real failures retry, instead of looking like a sign-out.
   });
 }
