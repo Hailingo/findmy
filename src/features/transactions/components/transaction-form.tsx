@@ -2,7 +2,7 @@
 
 import { useForm } from '@tanstack/react-form';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import { z } from 'zod';
 import { PRIORITY_LABELS, useBudgets } from '@/features/budgets';
 import { CATEGORIES_KEY, useCategories } from '@/features/categories';
@@ -10,7 +10,9 @@ import { Button } from '@/ui/button';
 import { Field } from '@/ui/field';
 import { Input } from '@/ui/input';
 import { Select } from '@/ui/select';
-import { postJson } from '@/shared/utils/fetcher';
+import { cn } from '@/shared/utils/cn';
+import type { TransactionDto } from '@/shared/types/transaction';
+import { api, postJson } from '@/shared/utils/fetcher';
 import { fieldError } from '@/shared/utils/form';
 import { prefillCategory } from '../prefill-category';
 import { createTransactionSchema } from '../schemas';
@@ -26,8 +28,21 @@ const formSchema = createTransactionSchema.extend({
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-export function TransactionForm() {
+/**
+ * Adds a transaction, or edits `transaction` when one is given. `onClose` runs
+ * after a successful save and when editing is cancelled.
+ */
+export function TransactionForm({
+  transaction,
+  onClose,
+}: {
+  transaction?: TransactionDto;
+  onClose?: () => void;
+}) {
   const queryClient = useQueryClient();
+  const editing = !!transaction;
+  // Unique per form: an edit form and the add form can be on screen together.
+  const categoryHintsId = useId();
   const { data: categories = [] } = useCategories();
   // The budget list is the same every month; the current one is enough here.
   const now = new Date();
@@ -37,14 +52,21 @@ export function TransactionForm() {
   );
 
   const create = useMutation({
-    mutationFn: (v: z.infer<typeof formSchema>) =>
-      postJson('/api/transactions', {
+    mutationFn: (v: z.infer<typeof formSchema>) => {
+      const body = {
         ...v,
         amount: Number(v.amount),
         category: v.category || undefined,
         // Only expenses count toward a budget.
         budgetId: v.type === 'expense' ? v.budgetId || undefined : undefined,
-      }),
+      };
+      return transaction
+        ? api(`/api/transactions/${transaction.id}`, {
+            method: 'PUT',
+            body: JSON.stringify(body),
+          })
+        : postJson('/api/transactions', body);
+    },
     onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: TRANSACTIONS_KEY }),
@@ -56,18 +78,19 @@ export function TransactionForm() {
 
   const form = useForm({
     defaultValues: {
-      type: 'expense' as 'income' | 'expense',
-      date: today(),
-      category: '',
-      budgetId: '',
-      name: '',
-      amount: '',
+      type: transaction?.type ?? ('expense' as 'income' | 'expense'),
+      date: transaction?.date ?? today(),
+      category: transaction?.category ?? '',
+      budgetId: transaction?.budgetId ?? '',
+      name: transaction?.name ?? '',
+      amount: transaction ? String(transaction.amount) : '',
     },
     validators: { onChange: formSchema, onBlur: formSchema },
     onSubmit: async ({ value, formApi }) => {
       try {
         await create.mutateAsync(value);
-        formApi.reset({ ...value, name: '', amount: '' });
+        if (editing) onClose?.();
+        else formApi.reset({ ...value, name: '', amount: '' });
       } catch {
         // shown through create.error
       }
@@ -127,13 +150,13 @@ export function TransactionForm() {
         {(f) => (
           <Field label="Category" error={fieldError(f.state.meta)}>
             <Input
-              list="category-hints"
+              list={categoryHintsId}
               placeholder="Optional: pick or type new"
               value={f.state.value}
               onBlur={f.handleBlur}
               onChange={(e) => f.handleChange(e.target.value)}
             />
-            <datalist id="category-hints">
+            <datalist id={categoryHintsId}>
               {categories.map((c) => (
                 <option key={c.id} value={c.name} />
               ))}
@@ -168,7 +191,12 @@ export function TransactionForm() {
         {(type) => (
           <form.Field name="budgetId">
             {(f) => (
-              <div className="col-span-full sm:col-span-5">
+              <div
+                className={cn(
+                  'col-span-full',
+                  editing ? 'sm:col-span-4' : 'sm:col-span-5',
+                )}
+              >
                 <Field label="Budget item (optional)">
                   <Select
                     value={f.state.value}
@@ -197,10 +225,26 @@ export function TransactionForm() {
           </form.Field>
         )}
       </form.Subscribe>
-      <div className="col-span-full flex items-end sm:col-span-1">
-        <Button className="w-full" disabled={create.isPending}>
-          Add
+      <div
+        className={cn(
+          'col-span-full flex items-end gap-2',
+          editing ? 'sm:col-span-2' : 'sm:col-span-1',
+        )}
+      >
+        <Button className="flex-1" disabled={create.isPending}>
+          {editing ? 'Save' : 'Add'}
         </Button>
+        {editing && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="flex-1"
+            disabled={create.isPending}
+            onClick={onClose}
+          >
+            Cancel
+          </Button>
+        )}
       </div>
       {create.error && (
         <p className="col-span-full text-sm text-red-600">

@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   andWhere: vi.fn(),
   findOrCreateCategory: vi.fn(),
   findBudget: vi.fn(),
+  exists: vi.fn(),
+  update: vi.fn(),
 }));
 
 vi.mock('@/features/categories/server/categories-service', () => ({
@@ -37,6 +39,8 @@ vi.mock('@/shared/db/data-source', () => {
         save: mocks.save,
         delete: mocks.remove,
         findOneBy: mocks.findBudget,
+        existsBy: mocks.exists,
+        update: mocks.update,
         createQueryBuilder: () => qb,
       }),
     }),
@@ -48,6 +52,7 @@ import {
   createTransaction,
   deleteTransaction,
   listTransactions,
+  updateTransaction,
 } from './transactions-service';
 
 const row = (
@@ -233,5 +238,114 @@ describe('deleteTransaction', () => {
     mocks.remove.mockResolvedValue({ affected: 0 });
 
     expect(await deleteTransaction('u1', 'someone-elses')).toBe(false);
+  });
+});
+
+describe('updateTransaction', () => {
+  const BUDGET_ID = '3b3c8c36-f67d-4b0e-aa47-eaefd7b8ed19';
+  const input = {
+    type: 'expense' as const,
+    name: 'Groceries',
+    amount: 42.5,
+    date: '2026-12-01',
+  };
+
+  beforeEach(() => {
+    mocks.exists.mockResolvedValue(true);
+    mocks.update.mockResolvedValue({ affected: 1 });
+  });
+
+  it('replaces the fields of the caller’s own transaction', async () => {
+    mocks.findOrCreateCategory.mockResolvedValue({ id: 'c1', name: 'Food' });
+    mocks.findBudget.mockResolvedValue({
+      id: BUDGET_ID,
+      goal: 'Groceries cap',
+    });
+
+    const result = await updateTransaction('u1', 't1', {
+      ...input,
+      category: 'Food',
+      budgetId: BUDGET_ID,
+    });
+
+    expect(mocks.update).toHaveBeenCalledWith(
+      { id: 't1', userId: 'u1' },
+      {
+        categoryId: 'c1',
+        budgetId: BUDGET_ID,
+        type: 'expense',
+        name: 'Groceries',
+        amount: '42.50',
+        date: '2026-12-01',
+      },
+    );
+    expect(result).toEqual({
+      ok: true,
+      transaction: {
+        id: 't1',
+        type: 'expense',
+        name: 'Groceries',
+        amount: 42.5,
+        date: '2026-12-01',
+        category: 'Food',
+        budgetId: BUDGET_ID,
+        budget: 'Groceries cap',
+      },
+    });
+  });
+
+  it('can clear the category and the budget', async () => {
+    const result = await updateTransaction('u1', 't1', input);
+
+    expect(mocks.update).toHaveBeenCalledWith(
+      { id: 't1', userId: 'u1' },
+      expect.objectContaining({ categoryId: null, budgetId: null }),
+    );
+    expect(result.ok && result.transaction).toMatchObject({
+      category: null,
+      budget: null,
+    });
+  });
+
+  it('reports a missing transaction, e.g. another user’s', async () => {
+    mocks.exists.mockResolvedValue(false);
+
+    expect(await updateTransaction('u1', 'someone-elses', input)).toEqual({
+      ok: false,
+      reason: 'transaction',
+    });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('does not create a category for a transaction that does not exist', async () => {
+    mocks.exists.mockResolvedValue(false);
+
+    await updateTransaction('u1', 'missing', { ...input, category: 'New one' });
+
+    expect(mocks.findOrCreateCategory).not.toHaveBeenCalled();
+  });
+
+  it('refuses a budget that is not the user’s and changes nothing', async () => {
+    mocks.findBudget.mockResolvedValue(null);
+
+    expect(
+      await updateTransaction('u1', 't1', { ...input, budgetId: BUDGET_ID }),
+    ).toEqual({ ok: false, reason: 'budget' });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('drops the budget when the transaction becomes an income', async () => {
+    const result = await updateTransaction('u1', 't1', {
+      ...input,
+      type: 'income',
+      budgetId: BUDGET_ID,
+    });
+
+    expect(mocks.findBudget).not.toHaveBeenCalled();
+    expect(mocks.update).toHaveBeenCalledWith(
+      { id: 't1', userId: 'u1' },
+      expect.objectContaining({ type: 'income', budgetId: null }),
+    );
+    expect(result.ok).toBe(true);
   });
 });

@@ -86,6 +86,62 @@ export async function createTransaction(
   return toDto({ ...saved, category, budget });
 }
 
+export type UpdateTransactionResult =
+  | { ok: true; transaction: TransactionDto }
+  | { ok: false; reason: 'transaction' | 'budget' };
+
+/**
+ * Replaces the fields of one of the user's own transactions, with the same
+ * rules as creating one: a budget only on an expense, and only the user's own.
+ */
+export async function updateTransaction(
+  userId: string,
+  id: string,
+  input: CreateTransactionInput,
+): Promise<UpdateTransactionResult> {
+  const db = await getDb();
+
+  const budgetId = input.type === 'expense' ? input.budgetId : undefined;
+  let budget: Budget | null = null;
+  if (budgetId) {
+    budget = await db
+      .getRepository<Budget>(TABLES.budgets)
+      .findOneBy({ id: budgetId, userId });
+    if (!budget) return { ok: false, reason: 'budget' };
+  }
+
+  const repo = db.getRepository<Transaction>(TABLES.transactions);
+  // Check first, so a missing transaction does not create a category.
+  if (!(await repo.existsBy({ id, userId }))) {
+    return { ok: false, reason: 'transaction' };
+  }
+
+  const category = input.category
+    ? await findOrCreateCategory(userId, input.category)
+    : null;
+  const fields = {
+    categoryId: category?.id ?? null,
+    budgetId: budget?.id ?? null,
+    type: input.type,
+    name: input.name,
+    amount: input.amount.toFixed(2),
+    date: input.date,
+  };
+  const result = await repo.update({ id, userId }, fields);
+  if (!result.affected) return { ok: false, reason: 'transaction' };
+
+  return {
+    ok: true,
+    transaction: toDto({
+      id,
+      userId,
+      ...fields,
+      category,
+      budget,
+    } as Transaction),
+  };
+}
+
 /** Deletes one of the user's own transactions; false if it does not exist. */
 export async function deleteTransaction(userId: string, id: string) {
   const db = await getDb();

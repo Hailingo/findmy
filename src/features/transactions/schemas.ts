@@ -13,4 +13,7 @@ export const createTransactionSchema = z.object({
   budgetId: z.uuid().optional(),
 });
 
+/** An update replaces every field, so it has the same shape as a new one. */
+export const updateTransactionSchema = createTransactionSchema;
+
 export type CreateTransactionInput = z.infer<typeof createTransactionSchema>;
